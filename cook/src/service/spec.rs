@@ -382,18 +382,21 @@ impl Modification for ServiceChange {
 
     fn fmt_human_readable(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ServiceChange::MissingWorkingDirectory(missing) => write!(
-                f,
-                "create working directory {}",
-                missing.directory.path
-            ),
+            ServiceChange::MissingWorkingDirectory(missing) => {
+                write!(f, "create working directory {}", missing.directory.path)
+            }
             ServiceChange::WrongWorkingDirectoryOwner(wrong) => write!(
                 f,
                 "chown working directory {} from {} to {}{}",
                 wrong.path,
                 wrong.current,
                 wrong.owner.user,
-                wrong.owner.group.as_deref().map(|g| format!(":{g}")).unwrap_or_default()
+                wrong
+                    .owner
+                    .group
+                    .as_deref()
+                    .map(|g| format!(":{g}"))
+                    .unwrap_or_default()
             ),
             ServiceChange::NewService(service) => {
                 write!(f, "install")?;
@@ -407,10 +410,6 @@ impl Modification for ServiceChange {
             }
             ServiceChange::Restart(_) => write!(f, "restart"),
         }
-    }
-
-    fn fmt_json(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.fmt_human_readable(f)
     }
 }
 
@@ -567,5 +566,59 @@ mod tests {
             // cannot resolve locally — so any group satisfies.
             assert!(current().satisfies(&owner("app", None)));
         }
+    }
+
+    #[test]
+    fn human_readable_service_changes() {
+        use super::*;
+        use crate::service::unit::{RequiredWorkingDirectory, ServiceOwner};
+
+        let human = |change: ServiceChange| crate::HumanReadable(&change).to_string();
+        let new_service = |start, timer: Option<&str>| {
+            ServiceChange::NewService(NewService {
+                name: "admin".into(),
+                service_file_content: String::new(),
+                service_file_content_sha256: String::new(),
+                start,
+                timer_file_content: timer.map(String::from),
+                timer_file_content_sha256: None,
+            })
+        };
+
+        assert_eq!(human(new_service(false, None)), "install");
+        assert_eq!(human(new_service(true, Some(""))), "install (with timer) and start it");
+        assert_eq!(
+            human(ServiceChange::Restart(Restart { name: "admin".into() })),
+            "restart"
+        );
+        assert_eq!(
+            human(ServiceChange::MissingWorkingDirectory(MissingWorkingDirectory {
+                service: "admin".into(),
+                directory: RequiredWorkingDirectory {
+                    path: "/opt/admin".into(),
+                    owner: None,
+                },
+            })),
+            "create working directory /opt/admin"
+        );
+        let wrong_owner = |group: Option<&str>| {
+            ServiceChange::WrongWorkingDirectoryOwner(WrongWorkingDirectoryOwner {
+                service: "admin".into(),
+                path: "/opt/admin".into(),
+                owner: ServiceOwner {
+                    user: "server".into(),
+                    group: group.map(String::from),
+                },
+                current: "root:root".into(),
+            })
+        };
+        assert_eq!(
+            human(wrong_owner(None)),
+            "chown working directory /opt/admin from root:root to server"
+        );
+        assert_eq!(
+            human(wrong_owner(Some("www"))),
+            "chown working directory /opt/admin from root:root to server:www"
+        );
     }
 }

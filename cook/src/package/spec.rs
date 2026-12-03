@@ -84,10 +84,6 @@ impl Modification for PackageChange {
             PackageChange::AddPackage(package) => write!(f, "install {}", package.name),
         }
     }
-
-    fn fmt_json(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "user change")
-    }
 }
 
 #[cfg(feature = "ssh")]
@@ -111,5 +107,16 @@ impl ModificationOverSsh for PackageChange {
                 Ok(())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn human_readable_package_change() {
+        let add = PackageChange::AddPackage(PackageSpec { name: "curl".into() });
+        assert_eq!(crate::HumanReadable(&add).to_string(), "install curl");
     }
 }

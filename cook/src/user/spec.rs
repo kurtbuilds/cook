@@ -84,10 +84,6 @@ impl Modification for UserChange {
             UserChange::Add(_) => write!(f, "create"),
         }
     }
-
-    fn fmt_json(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "user change")
-    }
 }
 
 #[cfg(feature = "ssh")]
@@ -108,5 +104,22 @@ impl ModificationOverSsh for UserChange {
                 Ok(())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn human_readable_user_changes() {
+        let add = |is_login| {
+            UserChange::Add(UserSpec {
+                name: "server".into(),
+                is_login,
+            })
+        };
+        assert_eq!(crate::HumanReadable(&add(false)).to_string(), "create");
+        assert_eq!(crate::HumanReadable(&add(true)).to_string(), "create (login)");
     }
 }

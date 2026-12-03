@@ -110,10 +110,6 @@ impl Modification for RemoveService {
     fn fmt_human_readable(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "remove")
     }
-
-    fn fmt_json(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.fmt_human_readable(f)
-    }
 }
 
 #[cfg(feature = "ssh")]
@@ -122,5 +118,19 @@ impl ModificationOverSsh for RemoveService {
     async fn apply_ssh(&self, session: std::sync::Arc<crate::ssh::Session>) -> Result<(), Error> {
         let manager = Platform::detect(&session).await?.service_manager();
         manager.remove(&session, &self.name, &self.kinds).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn human_readable_remove_service() {
+        let remove = RemoveService {
+            name: "admin".into(),
+            kinds: vec![UnitKind::Service],
+        };
+        assert_eq!(crate::HumanReadable(&remove).to_string(), "remove");
     }
 }

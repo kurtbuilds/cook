@@ -442,10 +442,6 @@ impl Modification for FileChange {
             FileChange::WrongMode(wrong) => write!(f, "chmod {:o} {}", wrong.mode, wrong.path.display()),
         }
     }
-
-    fn fmt_json(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "file change")
-    }
 }
 
 #[cfg(feature = "ssh")]
@@ -601,5 +597,35 @@ mod tests {
 
         // Should not match non-matching files
         assert!(!should_include_path(Path::new("foo/bar/main.rs"), &includes, &excludes));
+    }
+
+    #[test]
+    fn human_readable_file_changes() {
+        let missing = FileChange::MissingFile(MissingFile {
+            path: PathBuf::from("/usr/local/bin/ser"),
+            content: FileContent::Url(String::new()),
+            owner: None,
+            group: None,
+            mode: Some(0o755),
+        });
+        assert_eq!(
+            crate::HumanReadable(&missing).to_string(),
+            "write /usr/local/bin/ser (mode 755)"
+        );
+
+        let no_mode = FileChange::MissingFile(MissingFile {
+            path: PathBuf::from("/etc/motd"),
+            content: FileContent::Url(String::new()),
+            owner: None,
+            group: None,
+            mode: None,
+        });
+        assert_eq!(crate::HumanReadable(&no_mode).to_string(), "write /etc/motd");
+
+        let wrong = FileChange::WrongMode(WrongMode {
+            path: PathBuf::from("/etc/motd"),
+            mode: 0o644,
+        });
+        assert_eq!(crate::HumanReadable(&wrong).to_string(), "chmod 644 /etc/motd");
     }
 }

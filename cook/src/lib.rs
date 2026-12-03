@@ -103,8 +103,15 @@ pub trait Modification: erased_serde::Serialize + Send + Sync + 'static {
     fn apply(&self) -> Result<(), Error>;
 
     fn fmt_human_readable(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result;
+}
 
-    fn fmt_json(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result;
+/// Displays a modification as its human-readable description.
+pub struct HumanReadable<'a>(pub &'a dyn Modification);
+
+impl std::fmt::Display for HumanReadable<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt_human_readable(f)
+    }
 }
 
 #[async_trait]

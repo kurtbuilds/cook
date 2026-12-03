@@ -47,15 +47,7 @@ impl Run {
         let state = parse_kdl(&command, context);
 
         match cli.method {
-            Method::Agent => {
-                for host in &cli.host {
-                    let session = connect_ssh(host).await;
-                    let Some(_bin) = check_cook_agent(&session).await else {
-                        panic!("Agent was not found on host: {}", host);
-                    };
-                    panic!("agent mode is not implemented yet; use --method ssh or auto")
-                }
-            }
+            Method::Agent => panic!("agent mode is not implemented yet; use --method ssh or auto"),
             Method::Ssh => {
                 let mut ok = true;
                 for host in &cli.host {
@@ -96,8 +88,11 @@ impl Display for HostComplete {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let success = "[success]".green();
         let host = &self.host;
-        let modifications = self.modifications;
-        write!(f, "{success} {host}: {modifications} modifications applied")
+        match self.modifications {
+            0 => write!(f, "{success} {host}: No modifications to run"),
+            1 => write!(f, "{success} {host}: 1 modification applied"),
+            n => write!(f, "{success} {host}: {n} modifications applied"),
+        }
     }
 }
 
@@ -113,16 +108,8 @@ pub fn print_host_complete(format: Format, data: &HostComplete) {
 /// or its JSON encoding.
 pub fn render_modification(format: Format, modification: &dyn cook::Modification) -> String {
     match format {
-        Format::Human => HumanReadable(modification).to_string(),
+        Format::Human => cook::HumanReadable(modification).to_string(),
         Format::Json => serialize_json(modification),
-    }
-}
-
-struct HumanReadable<'a>(&'a dyn cook::Modification);
-
-impl Display for HumanReadable<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.fmt_human_readable(f)
     }
 }
 
@@ -216,13 +203,7 @@ pub async fn run_over_ssh(cli: &Cli, session: Session, state: &State, host: &str
                 }
                 count += outputs.len();
                 match cli.format {
-                    Format::Human => {
-                        let changed = "[changed]".cyan();
-                        println!("{changed} {host}: {}", units[u].qualified().bold());
-                        for output in outputs.iter() {
-                            println!("    {output}");
-                        }
-                    }
+                    Format::Human => print!("{}", format_change_group(host, &units[u].qualified(), &outputs)),
                     Format::Json => {
                         for output in outputs.iter() {
                             println!("{output}");
@@ -245,10 +226,7 @@ pub async fn run_over_ssh(cli: &Cli, session: Session, state: &State, host: &str
         }
     }
 
-    if ok && count == 0 {
-        let success = "[success]".green();
-        eprintln!("{success} {host}: No modifications to run");
-    } else if ok {
+    if ok {
         let output = HostComplete {
             host: host.to_string(),
             completed: true,
@@ -257,6 +235,18 @@ pub async fn run_over_ssh(cli: &Cli, session: Session, state: &State, host: &str
         print_host_complete(cli.format, &output);
     }
     ok
+}
+
+/// One rule's applied changes for human output: a `[changed]` header naming
+/// the rule, then each change indented beneath it.
+fn format_change_group(host: &str, rule: &str, changes: &[String]) -> String {
+    let mut out = format!("{} {host}: {}\n", "[changed]".cyan(), rule.bold());
+    for change in changes {
+        out.push_str("    ");
+        out.push_str(change);
+        out.push('\n');
+    }
+    out
 }
 
 /// Run units as a dependency graph. Independent units are polled together; a
@@ -607,5 +597,31 @@ mod tests {
 
         assert_eq!(batch_count.load(Ordering::SeqCst), 1);
         assert!(outcomes.iter().all(|outcome| matches!(outcome, UnitOutcome::Done(_))));
+    }
+
+    #[test]
+    fn change_group_has_rule_header_and_indented_changes() {
+        colored::control::set_override(false);
+        let changes = vec!["install".to_string(), "restart".to_string()];
+        assert_eq!(
+            format_change_group("root@algo", "service:admin", &changes),
+            "[changed] root@algo: service:admin\n    install\n    restart\n"
+        );
+    }
+
+    #[test]
+    fn host_complete_summary_counts_modifications() {
+        colored::control::set_override(false);
+        let summary = |modifications| {
+            HostComplete {
+                host: "root@algo".into(),
+                completed: true,
+                modifications,
+            }
+            .to_string()
+        };
+        assert_eq!(summary(0), "[success] root@algo: No modifications to run");
+        assert_eq!(summary(1), "[success] root@algo: 1 modification applied");
+        assert_eq!(summary(5), "[success] root@algo: 5 modifications applied");
     }
 }

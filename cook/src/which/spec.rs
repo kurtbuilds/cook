@@ -1,5 +1,3 @@
-use std::fmt::Display;
-
 use kdl::KdlNode;
 use serde::{Deserialize, Serialize};
 
@@ -124,13 +122,6 @@ pub enum WhichChange {
     RunScript { bin: String, script: String },
 }
 
-impl Display for WhichChange {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            WhichChange::RunScript { bin, .. } => write!(f, "installed {bin}"),
-        }
-    }
-}
 impl Modification for WhichChange {
     fn apply(&self) -> Result<(), crate::Error> {
         let WhichChange::RunScript { bin, script } = self;
@@ -151,10 +142,6 @@ impl Modification for WhichChange {
             WhichChange::RunScript { .. } => write!(f, "run install script"),
         }
     }
-
-    fn fmt_json(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        Display::fmt(self, f)
-    }
 }
 
 #[cfg(feature = "ssh")]
@@ -170,5 +157,19 @@ impl crate::ModificationOverSsh for WhichChange {
             return Err(format!("which {bin}: install script failed: {}", stderr.trim()).into());
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn human_readable_which_change() {
+        let run = WhichChange::RunScript {
+            bin: "ser".into(),
+            script: "true".into(),
+        };
+        assert_eq!(crate::HumanReadable(&run).to_string(), "run install script");
     }
 }

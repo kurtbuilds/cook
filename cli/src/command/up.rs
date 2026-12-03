@@ -16,15 +16,7 @@ impl Up {
             panic!("No host specified");
         }
         match cli.method {
-            Method::Agent => {
-                for host in &cli.host {
-                    let session = connect_ssh(host).await;
-                    let Some(_bin) = check_cook_agent(&session).await else {
-                        panic!("Agent was not found on host: {}", host);
-                    };
-                    panic!("agent mode is not implemented yet; use --method ssh or auto")
-                }
-            }
+            Method::Agent => panic!("agent mode is not implemented yet; use --method ssh or auto"),
             Method::Ssh => {
                 let mut ok = true;
                 for host in &cli.host {
