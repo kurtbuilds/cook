@@ -102,15 +102,33 @@ impl Display for HostComplete {
     }
 }
 
-pub fn structured_output<T: erased_serde::Serialize + ?Sized>(format: Format, data: &T) {
-    print!("{}", serialize_structured(format, data));
+/// Print the end-of-host summary: a status line for humans, one JSON line otherwise.
+pub fn print_host_complete(format: Format, data: &HostComplete) {
+    match format {
+        Format::Human => println!("{data}"),
+        Format::Json => println!("{}", serialize_json(data)),
+    }
 }
 
-/// Serialize `data` to a string using the same encoding as [`structured_output`].
-///
-/// Used to serialize modification output before it is emitted.
-pub fn serialize_structured<T: erased_serde::Serialize + ?Sized>(format: Format, data: &T) -> String {
-    let _ = format;
+/// Render one applied modification for output: its human-readable description,
+/// or its JSON encoding.
+pub fn render_modification(format: Format, modification: &dyn cook::Modification) -> String {
+    match format {
+        Format::Human => HumanReadable(modification).to_string(),
+        Format::Json => serialize_json(modification),
+    }
+}
+
+struct HumanReadable<'a>(&'a dyn cook::Modification);
+
+impl Display for HumanReadable<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt_human_readable(f)
+    }
+}
+
+/// Serialize `data` to a single line of JSON.
+pub fn serialize_json<T: erased_serde::Serialize + ?Sized>(data: &T) -> String {
     let mut buf = Vec::new();
     let mut serializer = serde_json::Serializer::new(&mut buf);
     erased_serde::serialize(data, &mut serializer).expect("Failed to serialize data");
@@ -120,7 +138,7 @@ pub fn serialize_structured<T: erased_serde::Serialize + ?Sized>(format: Format,
 /// The result of running one unit.
 #[derive(Clone, Debug)]
 enum UnitOutcome {
-    /// Completed; carries the serialized modification outputs.
+    /// Completed; carries the rendered modification outputs.
     Done(Arc<Vec<String>>),
     /// Not run because a `requires` dependency failed or was skipped.
     Skipped,
@@ -194,9 +212,23 @@ pub async fn run_over_ssh(cli: &Cli, session: Session, state: &State, host: &str
     for (u, outcome) in outcomes.into_iter().enumerate() {
         match outcome {
             UnitOutcome::Done(outputs) => {
-                for output in outputs.iter() {
-                    count += 1;
-                    print!("{output}");
+                if outputs.is_empty() {
+                    continue;
+                }
+                count += outputs.len();
+                match cli.format {
+                    Format::Human => {
+                        let changed = "[changed]".cyan();
+                        println!("{changed} {host}: {}", units[u].qualified().bold());
+                        for output in outputs.iter() {
+                            println!("    {output}");
+                        }
+                    }
+                    Format::Json => {
+                        for output in outputs.iter() {
+                            println!("{output}");
+                        }
+                    }
                 }
             }
             UnitOutcome::Skipped => {
@@ -223,7 +255,7 @@ pub async fn run_over_ssh(cli: &Cli, session: Session, state: &State, host: &str
             completed: true,
             modifications: count,
         };
-        structured_output(cli.format, &output);
+        print_host_complete(cli.format, &output);
     }
     ok
 }
@@ -373,7 +405,10 @@ async fn run_package_units(cli: &Cli, session: Arc<Session>, units: Vec<PackageU
                 .packages
                 .into_iter()
                 .filter(|package| missing.contains(package))
-                .map(|name| serialize_structured(cli.format, &PackageOutput::AddPackage(PackageOutputSpec { name })))
+                .map(|name| match cli.format {
+                    Format::Human => format!("install {name}"),
+                    Format::Json => serialize_json(&PackageOutput::AddPackage(PackageOutputSpec { name })),
+                })
                 .collect();
             (unit.index, UnitOutcome::Done(Arc::new(outputs)))
         })
@@ -429,7 +464,7 @@ async fn install_packages_ssh(session: Arc<Session>, packages: &BTreeSet<String>
 }
 
 /// Run all rules in a unit in order. Each rule checks itself, then applies its
-/// modifications in order. `restart_on_changed` is passed to each check. Returns the serialized outputs of every modification
+/// modifications in order. `restart_on_changed` is passed to each check. Returns the rendered outputs of every modification
 /// applied, or the first error encountered.
 async fn run_unit_rules(
     cli: &Cli,
@@ -452,8 +487,7 @@ async fn run_unit_rules(
                 .downcast_ssh()
                 .ok_or_else(|| cook::Error::from("modification cannot be applied over ssh"))?;
             m.apply_ssh(session.clone()).await?;
-            let ser: &dyn erased_serde::Serialize = modification.as_ref();
-            outputs.push(serialize_structured(cli.format, ser));
+            outputs.push(render_modification(cli.format, modification.as_ref()));
         }
     }
     Ok(outputs)

@@ -80,7 +80,9 @@ impl Modification for PackageChange {
     }
 
     fn fmt_human_readable(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "user change")
+        match self {
+            PackageChange::AddPackage(package) => write!(f, "install {}", package.name),
+        }
     }
 
     fn fmt_json(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

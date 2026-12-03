@@ -384,20 +384,28 @@ impl Modification for ServiceChange {
         match self {
             ServiceChange::MissingWorkingDirectory(missing) => write!(
                 f,
-                "create working directory {} for service {}",
-                missing.directory.path, missing.service
+                "create working directory {}",
+                missing.directory.path
             ),
             ServiceChange::WrongWorkingDirectoryOwner(wrong) => write!(
                 f,
-                "chown working directory {} of service {} from {} to {}:{}",
+                "chown working directory {} from {} to {}{}",
                 wrong.path,
-                wrong.service,
                 wrong.current,
                 wrong.owner.user,
-                wrong.owner.group.as_deref().unwrap_or_default()
+                wrong.owner.group.as_deref().map(|g| format!(":{g}")).unwrap_or_default()
             ),
-            ServiceChange::NewService(service) => write!(f, "new service {}", service.name),
-            ServiceChange::Restart(restart) => write!(f, "restart service {}", restart.name),
+            ServiceChange::NewService(service) => {
+                write!(f, "install")?;
+                if service.timer_file_content.is_some() {
+                    write!(f, " (with timer)")?;
+                }
+                if service.start {
+                    write!(f, " and start it")?;
+                }
+                Ok(())
+            }
+            ServiceChange::Restart(_) => write!(f, "restart"),
         }
     }
 

@@ -431,7 +431,16 @@ impl Modification for FileChange {
     }
 
     fn fmt_human_readable(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "file change")
+        match self {
+            FileChange::MissingFile(file) => {
+                write!(f, "write {}", file.path.display())?;
+                if let Some(mode) = file.mode {
+                    write!(f, " (mode {mode:o})")?;
+                }
+                Ok(())
+            }
+            FileChange::WrongMode(wrong) => write!(f, "chmod {:o} {}", wrong.mode, wrong.path.display()),
+        }
     }
 
     fn fmt_json(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

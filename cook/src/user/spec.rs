@@ -79,7 +79,10 @@ impl Modification for UserChange {
     }
 
     fn fmt_human_readable(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "user change")
+        match self {
+            UserChange::Add(user) if user.is_login => write!(f, "create (login)"),
+            UserChange::Add(_) => write!(f, "create"),
+        }
     }
 
     fn fmt_json(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

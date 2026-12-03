@@ -147,7 +147,9 @@ impl Modification for WhichChange {
     }
 
     fn fmt_human_readable(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        Display::fmt(self, f)
+        match self {
+            WhichChange::RunScript { .. } => write!(f, "run install script"),
+        }
     }
 
     fn fmt_json(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

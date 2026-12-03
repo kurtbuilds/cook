@@ -108,7 +108,7 @@ impl Modification for RemoveService {
     }
 
     fn fmt_human_readable(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "remove service {}", self.name)
+        write!(f, "remove")
     }
 
     fn fmt_json(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
