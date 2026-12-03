@@ -1,5 +1,6 @@
 use clap::Parser;
 use cook::State;
+use tracing::debug;
 
 use crate::{
     Cli, Method,
@@ -21,7 +22,7 @@ impl Up {
                     let Some(_bin) = check_cook_agent(&session).await else {
                         panic!("Agent was not found on host: {}", host);
                     };
-                    todo!()
+                    panic!("agent mode is not implemented yet; use --method ssh or auto")
                 }
             }
             Method::Ssh => {
@@ -38,13 +39,12 @@ impl Up {
                 let mut ok = true;
                 for host in &cli.host {
                     let session = connect_ssh(host).await;
-                    let bin = check_cook_agent(&session).await;
-                    if let Some(_bin) = bin {
-                        // run via agent
-                        // /
-                    } else {
-                        ok &= run_over_ssh(cli, session, &state, host).await;
+                    // Running through the agent isn't implemented yet, so auto
+                    // always applies over ssh, even when the host has the agent.
+                    if let Some(bin) = check_cook_agent(&session).await {
+                        debug!(host, agent = bin.trim(), "agent found; applying over ssh until agent mode exists");
                     }
+                    ok &= run_over_ssh(cli, session, &state, host).await;
                 }
                 if !ok {
                     std::process::exit(1);
